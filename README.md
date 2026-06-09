@@ -64,12 +64,28 @@ pip install scrapy scrapy-redis mysql-connector-python
 - Redis（队列 + 去重）
 - MySQL（可选，不装就关掉 MySQLPipeline）
 
-## 配置要点
+## 需要你自己填的参数
 
-- `settings.py` 中 `x-zse-96` / `x-zst-81` 签名密钥已替换为 placeholder
-- `middlewares.py` 中 `COOKIE_POOL` 需替换为真实知乎 Cookie
-- `PROXY_POOL` 在 `settings.py` 中配置，格式：`['http://host:port']` 或 `['http://user:pass@host:port']`
-- MySQL 密码从环境变量 `MYSQL_PASSWORD` 读取，默认空
+以下参数不固定，需要从你自己的浏览器拿：
+
+**session_token**（lpush 的 URL 里）
+浏览器登录知乎 → DevTools → Application → Cookies → 找 `session_token`，替换 URL 里的 `你的token` 部分。示例格式：`session_token=abc123def456...`
+
+**COOKIE_POOL**（middlewares.py）
+同上，把 `_zap`、`z_c0`、`SESSIONID`、`BEC` 这几个关键 Cookie 从浏览器复制出来填入。
+
+**x-zse-96 / x-zst-81**（settings.py）
+知乎接口签名密钥，需要逆向获取，当前已替换为 placeholder。
+
+**代理池**（settings.py 的 PROXY_POOL）
+```python
+PROXY_POOL = [
+    'http://127.0.0.1:7890',                    # 不带认证
+    'http://user:pass@proxy.example.com:8080',   # 带认证
+]
+```
+
+**MySQL 密码** — 通过环境变量 `MYSQL_PASSWORD` 设置，默认空。
 
 ## 注意
 
