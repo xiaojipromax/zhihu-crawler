@@ -1,61 +1,77 @@
 # zhihu-crawler
 
-Scrapy-Redis 分布式知乎爬虫，三层下载器中间件链路。
+Scrapy-Redis 知乎推荐页爬虫，Redis 做队列，支持分布式多节点抓取。
+
+## 运行方式
+
+需要开三个终端窗口：
+
+```bash
+# 终端 1：启动 Redis 服务
+redis-server
+
+# 终端 2：启动爬虫（阻塞等待任务）
+python start.py
+# 或者直接
+scrapy crawl example
+
+# 终端 3：推一条 URL 到队列，爬虫立刻开始抓取
+redis-cli lpush zhihu_key "https://www.zhihu.com/api/v3/feed/topstory/recommend?action=down&ad_interval=-10&after_id=0&desktop=true&page_number=4&session_token=你的token"
+```
+
+`lpush` 之后爬虫就会从 Redis 拿到 URL 开始抓，每翻一页自动把下一页链接塞回队列，循环直到没数据。
 
 ## 架构
 
 ```
-Scrapy Engine
+redis-cli lpush URL
     ↓
-RandomUserAgentMiddleware (优先级 541)  — 随机 Chrome UA
+Redis 队列 (zhihu_key)
     ↓
-ProxyMiddleware          (优先级 540)  — 随机代理 IP
+Scrapy Scheduler (scrapy_redis)
     ↓
-CookieMiddleware         (优先级 539)  — 随机知乎 Cookie
+RandomUserAgentMiddleware (541)  — 随机 Chrome UA
+    ↓
+ProxyMiddleware          (540)  — 随机代理 IP
+    ↓
+CookieMiddleware         (539)  — 随机知乎 Cookie
     ↓
 Downloader
+    ↓
+Pipeline: 去重 → CSV → MySQL
 ```
-
-三层各自独立、可插拔，搭配 Scrapy-Redis 实现多节点共享 URL 队列。
 
 ## 文件
 
 | 文件 | 说明 |
 |------|------|
-| `zhihu/spiders/example.py` | 爬虫示例，定义抓取逻辑 |
+| `zhihu/spiders/example.py` | RedisSpider，监听 `zhihu_key`，抓推荐页 |
 | `zhihu/middlewares.py` | 三层中间件：UA / Proxy / Cookie |
-| `zhihu/settings.py` | 配置文件，Redis/MySQL/中间件优先级 |
-| `zhihu/pipelines.py` | Item 管道，入库逻辑 |
-| `zhihu/items.py` | Item 定义 |
-| `start.py` | 启动脚本 |
+| `zhihu/settings.py` | Redis 队列、MySQL、中间件优先级配置 |
+| `zhihu/pipelines.py` | 三条管道：去重 → CSV 导出 → MySQL 入库 |
+| `zhihu/items.py` | Item 定义（question_title, author_name, excerpt, vote_count） |
+| `start.py` | `scrapy crawl example` 的 Python 入口 |
 
-## 安装与运行
+## 安装
 
 ```bash
 pip install scrapy scrapy-redis mysql-connector-python
-
-# 单机模式（关闭 Redis 配置后）
-scrapy crawl example
-
-# 分布式模式（需先启动 Redis）
-# 各节点执行：
-scrapy crawl example
 ```
 
 ## 环境
 
 - Python 3.8+
-- Redis（分布式必需）
-- MySQL（存储，或改用其他 Pipeline）
+- Redis（队列 + 去重）
+- MySQL（可选，不装就关掉 MySQLPipeline）
 
 ## 配置要点
 
-- `settings.py` 中签名密钥、Cookie 已替换为 placeholder
-- `middlewares.py` 中 `COOKIE_POOL` 需替换为真实 Cookie
+- `settings.py` 中 `x-zse-96` / `x-zst-81` 签名密钥已替换为 placeholder
+- `middlewares.py` 中 `COOKIE_POOL` 需替换为真实知乎 Cookie
 - `PROXY_POOL` 在 `settings.py` 中配置，格式：`['http://host:port']` 或 `['http://user:pass@host:port']`
-- MySQL 密码从环境变量 `MYSQL_PASSWORD` 读取
+- MySQL 密码从环境变量 `MYSQL_PASSWORD` 读取，默认空
 
 ## 注意
 
 - 爬虫数据（CSV）已删除，仓库只保留代码
-- 仅供学习研究，请遵守平台 robots.txt 及使用协议
+- 仅供学习研究，请遵守平台使用协议
